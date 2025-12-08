@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title></title>
+
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: black;
+  }
+
+  #camera-container {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  #frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+
+  #buttons {
+    position: fixed;
+    bottom: 25px;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    z-index: 20;
+  }
+
+  button {
+    padding: 14px 24px;
+    border: none;
+    border-radius: 12px;
+    background: white;
+    font-size: 18px;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+
+<div id="camera-container">
+  <video id="video" autoplay playsinline></video>
+  <img id="frame" src="moldura.png">
+</div>
+
+<div id="buttons">
+  <button id="photoBtn">Foto</button>
+</div>
+
+<script>
+const video = document.getElementById("video");
+const frameImg = document.getElementById("frame");
+const photoBtn = document.getElementById("photoBtn");
+
+let stream;
+let usingFront = true;
+
+// ------------------------
+// INICIAR CÂMERA
+// ------------------------
+async function startCam() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: usingFront ? "user" : "environment" },
+    audio: false
+  });
+
+  video.srcObject = stream;
+
+  // Espelhar SOMENTE no preview
+  video.style.transform = usingFront ? "scaleX(-1)" : "scaleX(1)";
+}
+
+startCam();
+
+
+// -----------------------------------------
+// CAPTURAR FOTO COM CROP 9:16 (SEM ACHAR!)
+// -----------------------------------------
+photoBtn.addEventListener("click", () => {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+
+  if (vw === 0 || vh === 0) {
+    alert("Espere a câmera carregar e tente novamente.");
+    return;
+  }
+
+  const targetW = 720;
+  const targetH = 1280;
+  const targetRatio = targetW / targetH;
+
+  const videoRatio = vw / vh;
+
+  // Criar canvas final
+  const canvas = document.createElement("canvas");
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext("2d");
+
+  // -----------------------------
+  // CALCULAR CROP CENTRAL
+  // -----------------------------
+  let sx, sy, sw, sh;
+
+  if (videoRatio > targetRatio) {
+    // vídeo muito largo → crop nas laterais
+    sh = vh;
+    sw = sh * targetRatio;
+    sx = (vw - sw) / 2;
+    sy = 0;
+  } else {
+    // vídeo muito alto → crop em cima/baixo
+    sw = vw;
+    sh = sw / targetRatio;
+    sx = 0;
+    sy = (vh - sh) / 2;
+  }
+
+  // -----------------------------
+  // DESENHAR CÂMERA (CROP)
+  // -----------------------------
+  ctx.save();
+
+  // Desespelha AO SALVAR se for frontal
+  if (usingFront) {
+    ctx.translate(targetW, 0);
+    ctx.scale(-1, 1);
+  }
+
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, targetW, targetH);
+  ctx.restore();
+
+  // -----------------------------
+  // DESENHAR MOLDURA (NUNCA ESPELHA)
+  // -----------------------------
+  ctx.drawImage(frameImg, 0, 0, targetW, targetH);
+
+  // -----------------------------
+  // BAIXAR FOTO
+  // -----------------------------
+  const link = document.createElement("a");
+  link.href = canvas.toDataURL("image/png");
+  link.download = "foto.png";
+  link.click();
+});
+</script>
+
+</body>
+</html>
